@@ -2,9 +2,11 @@
 import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
-import seaborn as sns
+import seaborn as sb
 
-# ---------------- PAGE CONFIG ----------------
+# ==========================================
+# PAGE CONFIGURATION
+# ==========================================
 
 st.set_page_config(
     page_title="F1 2025 Analytics",
@@ -12,155 +14,228 @@ st.set_page_config(
     layout="wide"
 )
 
-# ---------------- CUSTOM CSS ----------------
+# ==========================================
+# CUSTOM CSS
+# ==========================================
 
 st.markdown("""
 <style>
+
 .stApp {
-    background-color: #101014;
+    background-color: #0e0e12;
     color: white;
 }
+
 [data-testid="stSidebar"] {
-    background-color: #19191f;
+    background-color: #191920;
 }
-h1, h2, h3 {
-    color: white;
-}
-.metric-card {
-    background: #202027;
+
+.metric-box {
+    background-color: #202027;
     padding: 20px;
     border-radius: 12px;
     border-left: 4px solid #E10600;
 }
+
+.metric-box h2 {
+    color: white;
+}
+
+.metric-box p {
+    color: #aaaaaa;
+}
+
+h1, h2, h3 {
+    color: white;
+}
+
 </style>
 """, unsafe_allow_html=True)
 
-# ---------------- LOAD DATA ----------------
+
+# ==========================================
+# LOAD DATA
+# ==========================================
 
 @st.cache_data
 def load_data():
 
-    df = pd.read_csv("f1_2025 (1).csv")
-    dt = pd.read_csv("f1_2025_2.csv")
+    ds = pd.read_csv("../F1_new/f1_2025.csv")
 
-    df = df.drop(columns=["Unnamed: 0"], errors="ignore")
-    dt = dt.drop(columns=["Unnamed: 0"], errors="ignore")
+    ds = ds.drop(
+        columns=["Unnamed: 0"],
+        errors="ignore"
+    )
 
-    ds = pd.concat([df, dt], ignore_index=True)
+    ds["Points"] = pd.to_numeric(
+        ds["Points"], errors="coerce"
+    )
 
-    ds["Points"] = pd.to_numeric(ds["Points"], errors="coerce")
-    ds["Laps"] = pd.to_numeric(ds["Laps"], errors="coerce")
+    ds["Laps"] = pd.to_numeric(
+        ds["Laps"], errors="coerce"
+    )
+
+    ds["Venue"] = ds["Venue"].fillna("Unknown")
+    ds["TeamName"] = ds["TeamName"].fillna("Unknown")
+    ds["FullName"] = ds["FullName"].fillna("Unknown")
 
     return ds
 
+
 ds = load_data()
 
-# ---------------- SIDEBAR ----------------
+
+# ==========================================
+# CHART SETTINGS
+# ==========================================
+
+def chart_style():
+
+    plt.style.use("dark_background")
+
+    plt.rcParams["figure.facecolor"] = "#0e0e12"
+    plt.rcParams["axes.facecolor"] = "#0e0e12"
+
+
+def show_metric(title, value):
+
+    st.markdown(f"""
+    <div class="metric-box">
+        <p>{title}</p>
+        <h2>{value}</h2>
+    </div>
+    """, unsafe_allow_html=True)
+
+
+# ==========================================
+# SIDEBAR
+# ==========================================
 
 st.sidebar.title("🏎️ F1 ANALYTICS")
 
+st.sidebar.markdown("---")
+
 page = st.sidebar.radio(
-    "Navigation",
+    "NAVIGATION",
     [
         "Season Overview",
-        "Driver Analysis",
         "Team Analysis",
-        "Driver Comparison",
-        "Team Comparison",
-        "Race Analysis"
+        "Driver Analysis",
+        "Driver Comparison"
     ]
 )
 
-# ---------------- HEADER ----------------
+st.sidebar.markdown("---")
 
-st.title("🏁 FORMULA 1 | 2025")
-st.caption("Complete Season Performance & Statistical Analysis")
+st.sidebar.caption(
+    "FORMULA 1 | 2025 SEASON"
+)
 
-# ---------------- COMMON FUNCTIONS ----------------
 
-def metric_card(title, value):
-    st.markdown(
-        f"""
-        <div class="metric-card">
-            <p style="color:#aaaaaa">{title}</p>
-            <h2>{value}</h2>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
+# ==========================================
+# MAIN HEADER
+# ==========================================
 
-def style_chart():
-    plt.style.use("dark_background")
-    plt.rcParams["figure.facecolor"] = "#101014"
-    plt.rcParams["axes.facecolor"] = "#101014"
+st.title("🏁 FORMULA 1 - 2025")
 
-# ---------------- SEASON OVERVIEW ----------------
+st.markdown(
+    "### Season Performance & Statistical Dashboard"
+)
+
+st.markdown("---")
+
+
+# ==========================================
+# SEASON OVERVIEW
+# ==========================================
 
 if page == "Season Overview":
 
     st.header("Season Overview")
 
+    total_drivers = ds["FullName"].nunique()
+    total_teams = ds["TeamName"].nunique()
+    total_races = ds["Venue"].nunique()
+    total_points = ds["Points"].sum()
+
     c1, c2, c3, c4 = st.columns(4)
 
-    c1.metric("Drivers", ds["FullName"].nunique())
-    c2.metric("Teams", ds["TeamName"].nunique())
-    c3.metric("Grand Prix", ds["Venue"].nunique())
-    c4.metric("Total Points", f"{ds['Points'].sum():,.0f}")
+    with c1:
+        show_metric("TOTAL DRIVERS", total_drivers)
 
-    st.divider()
+    with c2:
+        show_metric("TOTAL TEAMS", total_teams)
 
-    left, right = st.columns(2)
+    with c3:
+        show_metric("GRAND PRIX", total_races)
 
-    driver_points = (
-        ds.groupby("FullName")["Points"]
-        .sum()
-        .sort_values(ascending=False)
-        .head(10)
-    )
+    with c4:
+        show_metric("TOTAL POINTS", f"{total_points:.0f}")
 
-    team_points = (
-        ds.groupby("TeamName")["Points"]
-        .sum()
-        .sort_values(ascending=False)
-    )
+    st.markdown("---")
 
-    with left:
-        st.subheader("Top 10 Drivers")
+    col1, col2 = st.columns(2)
 
-        fig, ax = plt.subplots(figsize=(9, 5))
-        style_chart()
+    # TOP 10 DRIVERS
 
-        sns.barplot(
-            x=driver_points.values,
-            y=driver_points.index,
+    with col1:
+
+        st.subheader("🏆 Top 10 Drivers")
+
+        top_drivers = (
+            ds.groupby("FullName")["Points"]
+            .sum()
+            .nlargest(10)
+            .sort_values()
+        )
+
+        fig, ax = plt.subplots(figsize=(9, 6))
+        chart_style()
+
+        sb.barplot(
+            x=top_drivers.values,
+            y=top_drivers.index,
             color="#E10600",
             ax=ax
         )
 
         ax.set_xlabel("Points")
         ax.set_ylabel("Driver")
+
         st.pyplot(fig)
         plt.close(fig)
 
-    with right:
-        st.subheader("Constructor Standings")
+    # CONSTRUCTOR STANDINGS
 
-        fig, ax = plt.subplots(figsize=(9, 5))
-        style_chart()
+    with col2:
 
-        sns.barplot(
-            x=team_points.values,
-            y=team_points.index,
+        st.subheader("🏎️ Constructor Standings")
+
+        teams = (
+            ds.groupby("TeamName")["Points"]
+            .sum()
+            .sort_values()
+        )
+
+        fig, ax = plt.subplots(figsize=(9, 6))
+        chart_style()
+
+        sb.barplot(
+            x=teams.values,
+            y=teams.index,
             color="#E10600",
             ax=ax
         )
 
         ax.set_xlabel("Points")
         ax.set_ylabel("Team")
+
         st.pyplot(fig)
         plt.close(fig)
 
-    st.subheader("Complete Driver Standings")
+    st.markdown("---")
+
+    st.subheader("Driver Championship Table")
 
     standings = (
         ds.groupby("FullName")
@@ -182,41 +257,235 @@ if page == "Season Overview":
     )
 
 
-# ---------------- DRIVER ANALYSIS ----------------
+# ==========================================
+# TEAM ANALYSIS
+# ==========================================
 
-elif page == "Driver Analysis":
+elif page == "Team Analysis":
 
-    st.header("Driver Performance Analysis")
+    st.header("🏎️ Constructor Analysis")
 
-    drivers = sorted(ds["FullName"].dropna().unique())
+    teams = sorted(ds["TeamName"].unique())
 
-    driver = st.selectbox("Select Driver", drivers)
+    team = st.selectbox(
+        "SELECT CONSTRUCTOR",
+        teams
+    )
 
-    d = ds[ds["FullName"] == driver].copy()
+    tm = ds[ds["TeamName"] == team].copy()
 
-    total_points = d["Points"].sum()
-    total_laps = d["Laps"].sum()
-    races = d["Venue"].nunique()
-    avg_points = d.groupby("Venue")["Points"].sum().mean()
+    # TEAM STATISTICS
+
+    team_points = tm["Points"].sum()
+    team_laps = tm["Laps"].sum()
+    team_races = tm["Venue"].nunique()
+    team_drivers = tm["FullName"].nunique()
 
     c1, c2, c3, c4 = st.columns(4)
 
-    c1.metric("Total Points", f"{total_points:.0f}")
-    c2.metric("Total Laps", f"{total_laps:.0f}")
-    c3.metric("Races", races)
-    c4.metric("Average Points", f"{avg_points:.2f}")
+    with c1:
+        show_metric("TOTAL POINTS", f"{team_points:.0f}")
 
-    st.divider()
+    with c2:
+        show_metric("TOTAL LAPS", f"{team_laps:.0f}")
 
-    st.subheader(f"{driver} - Race Performance")
+    with c3:
+        show_metric("GRAND PRIX", team_races)
 
-    race_data = d.groupby("Venue")["Points"].sum().reset_index()
+    with c4:
+        show_metric("DRIVERS", team_drivers)
+
+    st.markdown("---")
+
+    # DRIVER CONTRIBUTION
+
+    st.subheader("Driver Contribution")
+
+    contribution = (
+        tm.groupby("FullName")["Points"]
+        .sum()
+        .sort_values(ascending=False)
+    )
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+
+        fig, ax = plt.subplots(figsize=(8, 5))
+        chart_style()
+
+        sb.barplot(
+            x=contribution.values,
+            y=contribution.index,
+            color="#E10600",
+            ax=ax
+        )
+
+        ax.set_xlabel("Points")
+        ax.set_ylabel("Driver")
+
+        st.pyplot(fig)
+        plt.close(fig)
+
+    with col2:
+
+        st.write("### Points Distribution")
+
+        fig, ax = plt.subplots(figsize=(7, 5))
+        chart_style()
+
+        ax.pie(
+            contribution.values,
+            labels=contribution.index,
+            autopct="%1.1f%%",
+            startangle=90
+        )
+
+        st.pyplot(fig)
+        plt.close(fig)
+
+    st.markdown("---")
+
+    # TEAM RACE PERFORMANCE
+
+    st.subheader("Team Performance Across Grand Prix")
+
+    race_points = (
+        tm.groupby("Venue")["Points"]
+        .sum()
+        .reset_index()
+    )
 
     fig, ax = plt.subplots(figsize=(14, 5))
-    style_chart()
+    chart_style()
 
-    sns.lineplot(
-        data=race_data,
+    sb.lineplot(
+        data=race_points,
+        x="Venue",
+        y="Points",
+        marker="o",
+        color="#E10600",
+        linewidth=2.5,
+        ax=ax
+    )
+
+    ax.tick_params(axis="x", rotation=90)
+    ax.set_ylabel("Points")
+    ax.set_xlabel("Grand Prix")
+
+    st.pyplot(fig)
+    plt.close(fig)
+
+    st.markdown("---")
+
+    st.subheader("Complete Team Race Data")
+
+    st.dataframe(
+        tm,
+        use_container_width=True
+    )
+
+
+# ==========================================
+# DRIVER ANALYSIS
+# ==========================================
+
+elif page == "Driver Analysis":
+
+    st.header("🏁 Driver Season Analysis")
+
+    # TEAM SELECTION
+
+    teams = sorted(ds["TeamName"].unique())
+
+    team = st.selectbox(
+        "SELECT TEAM",
+        teams
+    )
+
+    tm = ds[ds["TeamName"] == team]
+
+    # DRIVER SELECTION
+
+    drivers = sorted(tm["FullName"].unique())
+
+    driver = st.selectbox(
+        "SELECT DRIVER",
+        drivers
+    )
+
+    dr = tm[tm["FullName"] == driver].copy()
+
+    st.markdown("---")
+
+    st.subheader(f"{driver}")
+    st.caption(f"Constructor: {team} | Season: 2025")
+
+    # DRIVER STATISTICS
+
+    points = dr["Points"].sum()
+    laps = dr["Laps"].sum()
+    races = dr["Venue"].nunique()
+    avg_points = dr.groupby("Venue")["Points"].sum().mean()
+
+    highest_points = dr.groupby("Venue")["Points"].sum().max()
+
+    c1, c2, c3, c4, c5 = st.columns(5)
+
+    with c1:
+        show_metric("TOTAL POINTS", f"{points:.0f}")
+
+    with c2:
+        show_metric("TOTAL LAPS", f"{laps:.0f}")
+
+    with c3:
+        show_metric("GRAND PRIX", races)
+
+    with c4:
+        show_metric("AVG POINTS", f"{avg_points:.2f}")
+
+    with c5:
+        show_metric("BEST GP POINTS", f"{highest_points:.0f}")
+
+    st.markdown("---")
+
+    # RACE-WISE POINTS
+
+    race_points = (
+        dr.groupby("Venue")["Points"]
+        .sum()
+        .reset_index()
+    )
+
+    st.subheader("📈 Points Per Grand Prix")
+
+    fig, ax = plt.subplots(figsize=(15, 5))
+    chart_style()
+
+    sb.barplot(
+        data=race_points,
+        x="Venue",
+        y="Points",
+        color="#E10600",
+        ax=ax
+    )
+
+    ax.tick_params(axis="x", rotation=90)
+    ax.set_xlabel("Grand Prix")
+    ax.set_ylabel("Points")
+
+    st.pyplot(fig)
+    plt.close(fig)
+
+    # POINTS TREND
+
+    st.subheader("📊 Season Performance Trend")
+
+    fig, ax = plt.subplots(figsize=(15, 5))
+    chart_style()
+
+    sb.lineplot(
+        data=race_points,
         x="Venue",
         y="Points",
         marker="o",
@@ -225,169 +494,173 @@ elif page == "Driver Analysis":
         ax=ax
     )
 
-    ax.tick_params(axis="x", rotation=75)
-    ax.set_ylabel("Points")
+    ax.tick_params(axis="x", rotation=90)
     ax.set_xlabel("Grand Prix")
+    ax.set_ylabel("Points")
 
     st.pyplot(fig)
     plt.close(fig)
 
-    col1, col2 = st.columns(2)
+    st.markdown("---")
 
-    with col1:
-        st.subheader("Points Distribution")
+    # LAPS ANALYSIS
 
-        fig, ax = plt.subplots(figsize=(7, 4))
-        style_chart()
+    st.subheader("🏁 Laps Per Grand Prix")
 
-        sns.histplot(
-            d["Points"].dropna(),
-            bins=10,
-            color="#E10600",
-            ax=ax
-        )
-
-        st.pyplot(fig)
-        plt.close(fig)
-
-    with col2:
-        st.subheader("Race-wise Laps")
-
-        fig, ax = plt.subplots(figsize=(7, 4))
-        style_chart()
-
-        sns.barplot(
-            data=d.groupby("Venue")["Laps"].sum().reset_index(),
-            x="Venue",
-            y="Laps",
-            color="#E10600",
-            ax=ax
-        )
-
-        ax.tick_params(axis="x", rotation=75)
-        st.pyplot(fig)
-        plt.close(fig)
-
-    st.subheader("Driver Race Data")
-    st.dataframe(d, use_container_width=True)
-
-
-# ---------------- TEAM ANALYSIS ----------------
-
-elif page == "Team Analysis":
-
-    st.header("Constructor Performance Analysis")
-
-    teams = sorted(ds["TeamName"].dropna().unique())
-
-    team = st.selectbox("Select Team", teams)
-
-    t = ds[ds["TeamName"] == team].copy()
-
-    c1, c2, c3 = st.columns(3)
-
-    c1.metric("Total Points", f"{t['Points'].sum():.0f}")
-    c2.metric("Drivers", t["FullName"].nunique())
-    c3.metric("Total Laps", f"{t['Laps'].sum():.0f}")
-
-    st.divider()
-
-    st.subheader("Team Driver Contribution")
-
-    contribution = (
-        t.groupby("FullName")["Points"]
+    race_laps = (
+        dr.groupby("Venue")["Laps"]
         .sum()
-        .sort_values(ascending=False)
+        .reset_index()
     )
 
-    fig, ax = plt.subplots(figsize=(10, 5))
-    style_chart()
+    fig, ax = plt.subplots(figsize=(15, 5))
+    chart_style()
 
-    sns.barplot(
-        x=contribution.values,
-        y=contribution.index,
-        color="#E10600",
-        ax=ax
-    )
-
-    st.pyplot(fig)
-    plt.close(fig)
-
-    st.subheader("Team Performance Across Races")
-
-    race_data = t.groupby("Venue")["Points"].sum().reset_index()
-
-    fig, ax = plt.subplots(figsize=(14, 5))
-    style_chart()
-
-    sns.lineplot(
-        data=race_data,
+    sb.barplot(
+        data=race_laps,
         x="Venue",
-        y="Points",
-        marker="o",
+        y="Laps",
         color="#E10600",
         ax=ax
     )
 
-    ax.tick_params(axis="x", rotation=75)
+    ax.tick_params(axis="x", rotation=90)
 
     st.pyplot(fig)
     plt.close(fig)
 
-    st.subheader("Team Race Records")
-    st.dataframe(t, use_container_width=True)
+    st.markdown("---")
+
+    # RACE RECORDS
+
+    st.subheader("Complete Driver Race Records")
+
+    st.dataframe(
+        dr,
+        use_container_width=True
+    )
 
 
-# ---------------- DRIVER COMPARISON ----------------
+# ==========================================
+# DRIVER COMPARISON
+# ==========================================
 
 elif page == "Driver Comparison":
 
-    st.header("Driver vs Driver")
+    st.header("⚔️ Driver vs Driver")
 
-    drivers = sorted(ds["FullName"].dropna().unique())
+    teams = sorted(ds["TeamName"].unique())
 
     col1, col2 = st.columns(2)
 
     with col1:
-        d1 = st.selectbox("Driver 1", drivers, index=0)
 
-    with col2:
-        d2 = st.selectbox(
-            "Driver 2",
-            drivers,
-            index=min(1, len(drivers)-1)
+        team1 = st.selectbox(
+            "TEAM 1",
+            teams,
+            key="team1"
         )
 
-    if d1 == d2:
+        drivers1 = sorted(
+            ds[ds["TeamName"] == team1]["FullName"].unique()
+        )
+
+        driver1 = st.selectbox(
+            "DRIVER 1",
+            drivers1,
+            key="driver1"
+        )
+
+    with col2:
+
+        team2 = st.selectbox(
+            "TEAM 2",
+            teams,
+            index=min(1, len(teams)-1),
+            key="team2"
+        )
+
+        drivers2 = sorted(
+            ds[ds["TeamName"] == team2]["FullName"].unique()
+        )
+
+        driver2 = st.selectbox(
+            "DRIVER 2",
+            drivers2,
+            key="driver2"
+        )
+
+    if driver1 == driver2:
+
         st.warning("Please select two different drivers.")
 
     else:
-        a = ds[ds["FullName"] == d1]
-        b = ds[ds["FullName"] == d2]
+
+        d1 = ds[ds["FullName"] == driver1]
+        d2 = ds[ds["FullName"] == driver2]
 
         comparison = pd.DataFrame({
-            "Driver": [d1, d2],
-            "Points": [a["Points"].sum(), b["Points"].sum()],
-            "Laps": [a["Laps"].sum(), b["Laps"].sum()],
-            "Races": [a["Venue"].nunique(), b["Venue"].nunique()]
+            "Driver": [driver1, driver2],
+            "Team": [team1, team2],
+            "Points": [
+                d1["Points"].sum(),
+                d2["Points"].sum()
+            ],
+            "Laps": [
+                d1["Laps"].sum(),
+                d2["Laps"].sum()
+            ],
+            "Races": [
+                d1["Venue"].nunique(),
+                d2["Venue"].nunique()
+            ]
         })
 
-        st.dataframe(comparison, use_container_width=True)
+        st.markdown("---")
+
+        st.subheader("Comparison Statistics")
+
+        st.dataframe(
+            comparison,
+            use_container_width=True
+        )
+
+        st.subheader("Points Comparison")
+
+        fig, ax = plt.subplots(figsize=(10, 5))
+        chart_style()
+
+        sb.barplot(
+            data=comparison,
+            x="Driver",
+            y="Points",
+            color="#E10600",
+            ax=ax
+        )
+
+        st.pyplot(fig)
+        plt.close(fig)
+
+        st.subheader("Race-by-Race Comparison")
 
         race_comparison = pd.concat([
-            a.assign(Driver=d1),
-            b.assign(Driver=d2)
+            d1.assign(Driver=driver1),
+            d2.assign(Driver=driver2)
         ])
 
-        st.subheader("Points Per Grand Prix")
-
-        fig, ax = plt.subplots(figsize=(14, 5))
-        style_chart()
-
-        sns.lineplot(
-            data=race_comparison.groupby(
+        race_comparison = (
+            race_comparison.groupby(
                 ["Venue", "Driver"]
-            )["Points"].sum().reset_index(),
+            )["Points"]
+            .sum()
+            .reset_index()
+        )
+
+        fig, ax = plt.subplots(figsize=(15, 5))
+        chart_style()
+
+        sb.lineplot(
+            data=race_comparison,
             x="Venue",
             y="Points",
             hue="Driver",
@@ -395,114 +668,27 @@ elif page == "Driver Comparison":
             ax=ax
         )
 
-        ax.tick_params(axis="x", rotation=75)
+        ax.tick_params(axis="x", rotation=90)
 
         st.pyplot(fig)
         plt.close(fig)
 
 
-# ---------------- TEAM COMPARISON ----------------
+# ==========================================
+# FOOTER
+# ==========================================
 
-elif page == "Team Comparison":
-
-    st.header("Constructor vs Constructor")
-
-    teams = sorted(ds["TeamName"].dropna().unique())
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        t1 = st.selectbox("Team 1", teams, index=0)
-
-    with col2:
-        t2 = st.selectbox(
-            "Team 2",
-            teams,
-            index=min(1, len(teams)-1)
-        )
-
-    if t1 == t2:
-        st.warning("Select two different teams.")
-
-    else:
-        a = ds[ds["TeamName"] == t1]
-        b = ds[ds["TeamName"] == t2]
-
-        comparison = pd.DataFrame({
-            "Team": [t1, t2],
-            "Points": [a["Points"].sum(), b["Points"].sum()],
-            "Laps": [a["Laps"].sum(), b["Laps"].sum()],
-            "Drivers": [
-                a["FullName"].nunique(),
-                b["FullName"].nunique()
-            ]
-        })
-
-        st.dataframe(comparison, use_container_width=True)
-
-        st.subheader("Team Points Comparison")
-
-        fig, ax = plt.subplots(figsize=(9, 5))
-        style_chart()
-
-        sns.barplot(
-            data=comparison,
-            x="Team",
-            y="Points",
-            color="#E10600",
-            ax=ax
-        )
-
-        st.pyplot(fig)
-        plt.close(fig)
-
-
-# ---------------- RACE ANALYSIS ----------------
-
-elif page == "Race Analysis":
-
-    st.header("Grand Prix Analysis")
-
-    venues = sorted(ds["Venue"].dropna().unique())
-
-    venue = st.selectbox("Select Grand Prix", venues)
-
-    race = ds[ds["Venue"] == venue].copy()
-
-    race = race.sort_values("Points", ascending=False)
-
-    c1, c2, c3 = st.columns(3)
-
-    c1.metric("Drivers", race["FullName"].nunique())
-    c2.metric("Teams", race["TeamName"].nunique())
-    c3.metric("Points Awarded", f"{race['Points'].sum():.0f}")
-
-    st.divider()
-
-    st.subheader(f"{venue} - Driver Performance")
-
-    fig, ax = plt.subplots(figsize=(12, 6))
-    style_chart()
-
-    sns.barplot(
-        data=race,
-        x="Points",
-        y="FullName",
-        color="#E10600",
-        ax=ax
-    )
-
-    st.pyplot(fig)
-    plt.close(fig)
-
-    st.subheader("Race Results")
-    st.dataframe(race, use_container_width=True)
-
-# ---------------- FOOTER ----------------
-
-st.divider()
+st.markdown("---")
 
 st.markdown(
-    "<center>🏎️ F1 2025 Analytics Dashboard | Built with Python & Streamlit</center>",
+    """
+    <center>
+    <h4>🏎️ F1 2025 SEASON ANALYTICS</h4>
+    <p style="color:gray">
+    Developed using Python | Pandas | Matplotlib |
+    Seaborn | Streamlit
+    </p>
+    </center>
+    """,
     unsafe_allow_html=True
 )
