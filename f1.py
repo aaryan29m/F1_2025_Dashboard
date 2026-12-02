@@ -60,7 +60,7 @@ h1, h2, h3 {
 @st.cache_data
 def load_data():
 
-    ds = pd.read_csv("../F1_new/f1_2025.csv")
+    ds = pd.read_csv("f1_2025.csv")
 
     ds = ds.drop(
         columns=["Unnamed: 0"],
